@@ -2,8 +2,7 @@ import React, { useReducer, useEffect, useCallback, useState, useRef } from 'rea
 import axios from 'axios';
 import AdminLayout from '../../../components/layout/AdminLayout';
 import { useRouter } from 'next/router';
-import { ToastContainer, toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
+import { toast } from 'react-toastify';
 import Editor from '../../../components/univisport/Editor';
 import R2ImageModal from '../../../components/editor/R2ImageModal';
 import { debounce } from 'lodash';
@@ -2761,7 +2760,6 @@ export default function CreateJSONProductPage() {
           </div>
         )}
 
-        <ToastContainer />
       </div>
     </AdminLayout>
   );

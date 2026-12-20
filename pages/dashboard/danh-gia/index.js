@@ -3,8 +3,7 @@ import AdminLayout from '../../../components/layout/AdminLayout';
 import { getSession } from 'next-auth/react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ToastContainer, toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
+import { toast } from 'react-toastify';
 import { Trash2, X, Star, Search, Filter, MessageSquare, ExternalLink } from 'lucide-react';
 
 function StarDisplay({ value }) {
@@ -391,7 +390,6 @@ export default function AdminReviewsPage() {
           </div>
         )}
 
-        <ToastContainer position="top-right" autoClose={3000} />
       </div>
     </AdminLayout>
   );

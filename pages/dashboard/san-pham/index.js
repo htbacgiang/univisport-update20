@@ -3,8 +3,7 @@ import axios from 'axios';
 import AdminLayout from '../../../components/layout/AdminLayout';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ToastContainer, toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
+import { toast } from 'react-toastify';
 import { Edit, Trash2, X, GripVertical, Eye, EyeOff, ExternalLink, Star, Settings, Video, Upload, Sparkles, Plus, Image as ImageIcon } from 'lucide-react';
 import styles from '../../../styles/dashboard-products.module.css';
 import { ReactSortable } from "react-sortablejs";
@@ -1383,7 +1382,6 @@ export default function JSONProductsListPage() {
           </div>
         )}
 
-        <ToastContainer />
       </div>
     </AdminLayout>
   );

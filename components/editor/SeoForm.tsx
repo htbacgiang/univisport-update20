@@ -213,7 +213,7 @@ const SEOForm: FC<Props> = ({
         toast.success("Đã tạo Meta Description bằng Gemini AI thành công!");
       }
     } catch (err: any) {
-      console.error("Lỗi tạo mô tả AI:", err);
+      console.warn("Lỗi tạo mô tả AI:", err?.response?.status, err?.response?.data ?? err?.message);
       toast.error(err.response?.data?.error || "Không thể tạo mô tả bằng Gemini AI. Vui lòng thử lại!");
     } finally {
       setGeneratingDesc(false);

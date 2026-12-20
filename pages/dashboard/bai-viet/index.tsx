@@ -467,7 +467,7 @@ const Posts: NextPage<Props> = ({ initialPosts, totalPages: initialTotalPages, i
       
       toast.success("Bài viết đã được xóa thành công!");
     } catch (error: any) {
-      console.error("Error deleting post:", error);
+      console.warn("Error deleting post:", error?.response?.status, error?.response?.data ?? error?.message);
       const errorMessage = error.response?.data?.error || "Có lỗi xảy ra khi xóa bài viết!";
       toast.error(errorMessage);
     }
@@ -505,8 +505,10 @@ const Posts: NextPage<Props> = ({ initialPosts, totalPages: initialTotalPages, i
         toast.success("Bài viết đã được công khai!");
       }
     } catch (error: any) {
-      console.error("Error toggling status:", error);
-      toast.error("Có lỗi xảy ra khi thay đổi trạng thái bài viết!");
+      // console.warn (không phải console.error) để Next dev không bật overlay "Runtime AxiosError".
+      console.warn("Error toggling status:", error?.response?.status, error?.response?.data ?? error?.message);
+      // Server trả 400 kèm lý do (vd. chưa chọn silo, chưa có Meta description) khi công khai.
+      toast.error(error?.response?.data?.error || "Có lỗi xảy ra khi thay đổi trạng thái bài viết!");
     }
   };
 

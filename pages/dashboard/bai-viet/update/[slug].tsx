@@ -25,7 +25,8 @@ type Props = InferGetServerSidePropsType<typeof getServerSideProps>;
 
 const Update: NextPage<Props> = ({ post }) => {
   const [updating, setUpdating] = useState(false);
-  const handleSubmit = async (post: FinalPost) => {
+  // Trả true/false để editor biết đã lưu (bỏ cảnh báo "thay đổi chưa lưu" khi thoát).
+  const handleSubmit = async (post: FinalPost): Promise<boolean> => {
     setUpdating(true);
     try {
       // we have to generate FormData
@@ -35,13 +36,15 @@ const Update: NextPage<Props> = ({ post }) => {
       const { data } = await axios.patch("/api/posts/" + post.id, formData);
       toast.success("Cập nhật bài viết thành công!");
       if (data?.warning) toast.warning(data.warning);
-      console.log(data);
+      return true;
     } catch (error: any) {
-      console.error("Lỗi khi cập nhật bài viết:", error.response?.data);
+      console.warn("Lỗi khi cập nhật bài viết:", error.response?.status, error.response?.data);
       const errMsg = error.response?.data?.error || "Có lỗi xảy ra khi cập nhật bài viết!";
       toast.error(errMsg);
+      return false;
+    } finally {
+      setUpdating(false);
     }
-    setUpdating(false);
   };
 
   return (

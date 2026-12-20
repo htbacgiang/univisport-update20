@@ -14,6 +14,8 @@ import GoogleAnalytics from "../components/common/GoogleAnalytics";
 import dynamic from "next/dynamic";
 import DashboardGate from "../components/layout/DashboardGate";
 
+// Chỉ tải react-toastify trên trang /dashboard.
+const DashboardToasts = dynamic(() => import("../components/layout/DashboardToasts"), { ssr: false });
 const DynamicSitePopup = dynamic(
   () => import("../components/campaigns/DynamicSitePopup"),
   { ssr: false }
@@ -467,6 +469,7 @@ function MyApp({ Component, pageProps: { session, meta, ...pageProps } }) {
             Toaster nằm bên ngoài PersistGate để không bị ảnh hưởng bởi switch.
           */}
           <Toaster position="bottom-right" />
+          {isDashboardRoute && <DashboardToasts />}
           {!isDashboardRoute && <DynamicSitePopup />}
           <PersistGate
             loading={

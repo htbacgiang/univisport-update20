@@ -15,18 +15,22 @@ const Create: NextPage<Props> = () => {
   const [creating, setCreating] = useState(false);
   const router = useRouter();
 
-  const handleSubmit = async (post: FinalPost) => {
+  // Trả true/false để editor biết đã lưu (bỏ cảnh báo "thay đổi chưa lưu" khi thoát).
+  const handleSubmit = async (post: FinalPost): Promise<boolean> => {
     setCreating(true);
     try {
       const formData = generateFormData(post);
       const { data } = await axios.post("/api/posts", formData);
-      toast.success("Bài viết mới đã được tạo thành công!");
+      toast.success("Đăng bài viết mới thành công!");
       router.push("/dashboard/bai-viet/update/" + data.post.slug);
+      return true;
     } catch (error: any) {
-      console.log(error.response?.data);
+      console.warn("Lỗi khi tạo bài viết:", error.response?.status, error.response?.data);
       toast.error(error.response?.data?.error || "Có lỗi xảy ra khi tạo bài viết mới!");
+      return false;
+    } finally {
+      setCreating(false);
     }
-    setCreating(false);
   };
 
   return (

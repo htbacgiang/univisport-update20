@@ -40,6 +40,14 @@ import { GalleryImage, ImageGallery } from "./ImageGallery";
 import { InternalLink } from "./InternalLink";
 import SiloSelector, { EMPTY_SILO, SiloValue } from "./SiloSelector";
 import SeoCharCounter from "../backend/SeoCharCounter";
+import { useUnsavedChangesGuard } from "./useUnsavedChangesGuard";
+
+// Lấy thông báo lỗi server trả về (vd. 400 thiếu meta/silo) thay vì câu chung chung.
+// Ghi console.warn thay cho console.error(AxiosError) để Next dev không bật overlay "Runtime AxiosError".
+const apiErrorMessage = (err: any, fallback: string): string =>
+  err?.response?.data?.error || err?.response?.data?.message || fallback;
+const logApiError = (label: string, err: any) =>
+  console.warn(label, err?.response?.status, err?.response?.data ?? err?.message);
 
 export interface FinalPost extends SeoResult {
   id?: string;
@@ -64,7 +72,8 @@ interface Props {
   initialValue?: FinalPost;
   btnTitle?: string;
   busy?: boolean;
-  onSubmit(post: FinalPost): void;
+  /** Trả về false khi lưu thất bại; true/không trả gì là đã lưu. */
+  onSubmit(post: FinalPost): void | boolean | Promise<void | boolean>;
   defaultFolder?: string;
 }
 
@@ -130,7 +139,7 @@ const Editor: FC<Props> = ({
         toast.success(`Đã tạo ${data.faqs.length} câu hỏi thường gặp bằng Gemini AI thành công!`);
       }
     } catch (err: any) {
-      console.error("Lỗi tạo FAQ bằng AI:", err);
+      logApiError("Lỗi tạo FAQ bằng AI:", err);
       toast.error(err.response?.data?.error || "Không thể tạo FAQ bằng Gemini AI. Vui lòng thử lại!");
     } finally {
       setGeneratingFaqs(false);
@@ -443,29 +452,74 @@ const Editor: FC<Props> = ({
     setEditingGallery(null);
   };
 
-  const handleSubmit = () => {
-    if (!editor) return;
+  // ===== Theo dõi thay đổi chưa lưu =====
+  // Trạng thái gốc được chụp ở lần thao tác đầu tiên của người dùng (sau khi form đã nạp xong
+  // và các component con đã đồng bộ giá trị), rồi chụp lại sau mỗi lần lưu thành công.
+  const baselineRef = useRef<string | null>(null);
+  // Ảnh đại diện là File sẽ thành URL sau khi lưu: coi URL đó bằng File ban đầu để không báo nhầm.
+  const savedThumbTokensRef = useRef(new Map<string, string>());
+  const thumbToken = (thumb: FinalPost["thumbnail"]) => {
+    if (thumb instanceof File) return `file:${thumb.name}:${thumb.size}:${thumb.lastModified}`;
+    const url = typeof thumb === "string" ? thumb : "";
+    return savedThumbTokensRef.current.get(url) ?? url;
+  };
+  const takeSnapshotRef = useRef<() => string>(() => "");
+  takeSnapshotRef.current = () => {
+    const { id: _id, thumbnail, content: _content, isDraft: _isDraft, ...fields } = post as any;
+    return JSON.stringify({
+      fields,
+      thumb: thumbToken(thumbnail),
+      content: editor && !editor.isDestroyed ? editor.getHTML() : "",
+      faqs,
+      isDirectPost,
+      isFeatured,
+      postAuthorId,
+      siloValue,
+    });
+  };
+  const armBaseline = () => {
+    if (baselineRef.current === null) baselineRef.current = takeSnapshotRef.current();
+  };
+  /** Gọi khi lưu thành công: snapshot = trạng thái lúc gửi request. */
+  const markSaved = (snapshot: string, thumbAtRequest?: FinalPost["thumbnail"], savedThumbUrl?: string) => {
+    if (savedThumbUrl && thumbAtRequest instanceof File) {
+      savedThumbTokensRef.current.set(savedThumbUrl, thumbToken(thumbAtRequest));
+    }
+    baselineRef.current = snapshot;
+  };
+  const isDirty = () => baselineRef.current !== null && takeSnapshotRef.current() !== baselineRef.current;
+
+  const { pendingUrl, cancel: cancelLeave, leave } = useUnsavedChangesGuard(isDirty);
+  const [savingBeforeLeave, setSavingBeforeLeave] = useState(false);
+
+  const handleSubmit = async (): Promise<boolean> => {
+    if (!editor) return false;
     // Bài mới hoặc bài đã có silo: bắt buộc chọn silo.
     if ((isCreatingNewPost || initialValue?.silo) && !siloValue.silo) {
       toast.error("Vui lòng chọn Chủ đề (silo) cho bài viết.");
-      return;
+      return false;
     }
     // Meta description bắt buộc; không tự lấy đoạn mở đầu bài làm meta (Bước 9.5).
     if (!post.meta?.trim()) {
       toast.error("Vui lòng nhập Meta description (120–160 ký tự) trước khi lưu bài.");
-      return;
+      return false;
     }
     // Bỏ các trường silo nạp từ initialValue khỏi post; chỉ gửi giá trị đang chọn (siloPayload).
     const { silo: _silo, cluster: _cluster, isCaseStudy: _cs, parentUrl: _parent, siloRole: _role, ...postFields } = post;
-    onSubmit({ ...postFields, content: editor.getHTML(), isDraft, isFeatured, isDirectPost, faqs, postAuthorId, ...siloPayload() });
+    const snapshot = takeSnapshotRef.current();
+    const result = await onSubmit({ ...postFields, content: editor.getHTML(), isDraft, isFeatured, isDirectPost, faqs, postAuthorId, ...siloPayload() });
+    if (result === false) return false;
+    markSaved(snapshot);
+    return true;
   };
 
-  const saveDraft = useCallback(async () => {
-    if (!editor || !isCreatingNewPost) return;
+  const saveDraft = useCallback(async (): Promise<boolean> => {
+    if (!editor || !isCreatingNewPost) return false;
 
     setSavingDraft(true);
     try {
       const thumbnailAtRequest = post.thumbnail;
+      const snapshot = takeSnapshotRef.current();
       const formData = new FormData();
       formData.append("title", post.title || "Nháp bài viết");
       formData.append("content", editor.getHTML());
@@ -518,11 +572,14 @@ const Editor: FC<Props> = ({
         setIsDraft(true);
       }
 
+      markSaved(snapshot, thumbnailAtRequest, savedThumbnailUrl);
       // Toast thành công
       toast.success("Nháp bài viết đã được lưu thành công!");
+      return true;
     } catch (error) {
-      console.error("Lỗi lưu nháp:", error);
-      toast.error("Có lỗi xảy ra khi lưu nháp bài viết!");
+      logApiError("Lỗi lưu nháp:", error);
+      toast.error(apiErrorMessage(error, "Có lỗi xảy ra khi lưu nháp bài viết!"));
+      return false;
     } finally {
       setSavingDraft(false);
     }
@@ -557,8 +614,8 @@ const Editor: FC<Props> = ({
         window.location.href = "/dashboard/bai-viet";
       }, 1500);
     } catch (error: any) {
-      console.error("Lỗi công khai bài viết:", error);
-      toast.error("Có lỗi xảy ra khi công khai bài viết!");
+      logApiError("Lỗi công khai bài viết:", error);
+      toast.error(apiErrorMessage(error, "Có lỗi xảy ra khi công khai bài viết!"));
     } finally {
       setPublishing(false);
     }
@@ -582,8 +639,8 @@ const Editor: FC<Props> = ({
       // Toast thành công
       toast.success("Bài viết đã được chuyển về lưu nháp!");
     } catch (error: any) {
-      console.error("Lỗi chuyển về nháp:", error);
-      toast.error("Có lỗi xảy ra khi chuyển về nháp!");
+      logApiError("Lỗi chuyển về nháp:", error);
+      toast.error(apiErrorMessage(error, "Có lỗi xảy ra khi chuyển về nháp!"));
     } finally {
       setSavingDraft(false);
     }
@@ -599,6 +656,7 @@ const Editor: FC<Props> = ({
         const updateDraft = async () => {
           try {
             const thumbnailAtRequest = post.thumbnail;
+            const snapshot = takeSnapshotRef.current();
             const formData = new FormData();
             formData.append("title", post.title || "Nháp bài viết");
             formData.append("content", editor.getHTML());
@@ -633,6 +691,7 @@ const Editor: FC<Props> = ({
             const { data } = await axios.post("/api/posts/draft", formData);
             const savedThumbnailUrl = data.post?.thumbnail?.url;
 
+            markSaved(snapshot, thumbnailAtRequest, savedThumbnailUrl);
             if (savedThumbnailUrl && thumbnailAtRequest instanceof File) {
               setPost((prev) =>
                 prev.thumbnail === thumbnailAtRequest
@@ -641,7 +700,7 @@ const Editor: FC<Props> = ({
               );
             }
           } catch (error) {
-            console.error("Lỗi tự động lưu nháp:", error);
+            logApiError("Lỗi tự động lưu nháp:", error);
           }
         };
 
@@ -761,7 +820,13 @@ const Editor: FC<Props> = ({
 
   return (
     <>
-      <div className="flex flex-col lg:flex-row gap-6 transition-all duration-300 relative">
+      <div
+        className="flex flex-col lg:flex-row gap-6 transition-all duration-300 relative"
+        onPointerDownCapture={armBaseline}
+        onKeyDownCapture={armBaseline}
+        onPasteCapture={armBaseline}
+        onDropCapture={armBaseline}
+      >
         {/* Content - Left Main */}
         <div className={`flex flex-col gap-6 min-w-0 transition-all duration-300 ${showSidebar ? "w-full lg:w-[70%]" : "w-full lg:w-[calc(100%-3.5rem)]"}`}>
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col">
@@ -1209,6 +1274,66 @@ const Editor: FC<Props> = ({
           color: #9ca3af;
         }
       `}</style>
+
+      {pendingUrl && (
+        <div
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unsaved-title"
+          onKeyDown={(e) => e.key === "Escape" && !savingBeforeLeave && cancelLeave()}
+        >
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-slate-800">
+            <h3 id="unsaved-title" className="text-lg font-bold text-gray-900 dark:text-slate-100">
+              Bài viết có thay đổi chưa lưu
+            </h3>
+            <p className="mt-2 text-sm text-gray-600 dark:text-slate-300">
+              {isCreatingNewPost
+                ? "Bạn muốn lưu nháp trước khi thoát không? Nếu thoát luôn, nội dung vừa soạn sẽ bị mất."
+                : "Bạn muốn lưu thay đổi trước khi thoát không? Nếu thoát luôn, các chỉnh sửa vừa rồi sẽ bị mất."}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={cancelLeave}
+                disabled={savingBeforeLeave}
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                Ở lại
+              </button>
+              <button
+                type="button"
+                onClick={() => leave()}
+                disabled={savingBeforeLeave}
+                className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-60 dark:border-red-500/50 dark:text-red-400 dark:hover:bg-red-500/10"
+              >
+                Thoát không lưu
+              </button>
+              <button
+                type="button"
+                disabled={savingBeforeLeave}
+                onClick={async () => {
+                  setSavingBeforeLeave(true);
+                  const target = pendingUrl;
+                  // Bài mới: lưu nháp (chưa bắt buộc meta/silo). Bài đã có: lưu như bấm nút Cập nhật.
+                  const ok = isCreatingNewPost ? await saveDraft() : await handleSubmit();
+                  setSavingBeforeLeave(false);
+                  // Lưu lỗi (thiếu meta/silo...): đóng hộp thoại để sửa, toast đã báo lý do.
+                  if (ok) leave(target);
+                  else cancelLeave();
+                }}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#105d97] px-4 py-2 text-sm font-medium text-white hover:bg-[#0e4d7a] disabled:opacity-70"
+              >
+                {savingBeforeLeave && (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                )}
+                {savingBeforeLeave ? "Đang lưu..." : isCreatingNewPost ? "Lưu nháp và thoát" : "Lưu và thoát"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };
