@@ -1,0 +1,62 @@
+# =====================================================================
+# robots.txt - Đồng Phục Univi (https://dongphucunivi.com)
+# Lưu ý (RFC 9309): bot khớp một nhóm User-agent riêng sẽ KHÔNG đọc nhóm *,
+# nên mỗi nhóm riêng phải tự khai báo lại đầy đủ Allow/Disallow.
+#
+# /dang-nhap, /dang-ky, /auth/signin KHÔNG chặn ở đây: các trang này đã có
+# meta robots "noindex" (pages/_app.js). Chặn crawl sẽ khiến bot không đọc
+# được thẻ noindex. Ngoài ra "Disallow: /dang-ky" sẽ chặn nhầm cả
+# /dang-ky-dai-ly (trang đại lý đang index, có trong sitemap).
+# =====================================================================
+
+# 1. Quy tắc mặc định cho mọi trình thu thập dữ liệu (Googlebot, Cốc Cốc...)
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
+Allow: /_next/static/
+Allow: /_next/image
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /search
+Disallow: /tim-kiem
+Disallow: /*?q=*
+Disallow: /*?s=*
+
+# 2. Bingbot (Microsoft Bing + Copilot)
+User-agent: Bingbot
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
+Allow: /_next/static/
+Allow: /_next/image
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /search
+Disallow: /tim-kiem
+Disallow: /*?q=*
+Disallow: /*?s=*
+
+# 3. Trình thu thập AI Search & LLM (đọc nội dung public để trích dẫn, chặn vùng quản trị)
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: Claude-Web
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
+Allow: /_next/static/
+Allow: /_next/image
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /search
+Disallow: /tim-kiem
+Disallow: /*?q=*
+Disallow: /*?s=*
+
+# 4. Sitemap
+Sitemap: https://dongphucunivi.com/sitemap.xml

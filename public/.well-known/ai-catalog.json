@@ -1,0 +1,22 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Đồng Phục Univi",
+    "documentationUrl": "https://dongphucunivi.com/llms.txt"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:dongphucunivi.com:tu-van-dat-may-dong-phuc-univi",
+      "displayName": "Tư vấn và đặt may đồng phục với Đồng Phục Univi",
+      "description": "Agent skill hướng dẫn AI agent tra cứu đồng phục thể thao và đồng phục doanh nghiệp của Đồng Phục Univi, chọn đúng trang theo bộ môn và chuyển khách sang kênh báo giá chính thức.",
+      "type": "text/markdown; profile=\"urn:air:agent-skills\"",
+      "url": "https://dongphucunivi.com/agent-skills/tu-van-dat-may-dong-phuc-univi/SKILL.md",
+      "representativeQueries": [
+        "Đặt may đồng phục phòng gym ở đâu?",
+        "Univi có may đồng phục Pickleball in logo CLB không?",
+        "Làm sao để nhận báo giá đồng phục công ty từ Univi?",
+        "Nên chọn chất liệu vải nào cho đồng phục Yoga?"
+      ]
+    }
+  ]
+}
