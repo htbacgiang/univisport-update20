@@ -28,6 +28,9 @@ function withCookies(response: NextResponse, setCookies: string[]) {
   return response;
 }
 
+/** Trang không được cache công khai: kết quả khác nhau giữa người đã/chưa đăng nhập. */
+const NO_CACHE_PATHS = new Set(["/dang-nhap", "/dang-ky", "/loi-dang-nhap"]);
+
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -82,6 +85,17 @@ export async function middleware(req: NextRequest) {
   }
 
   const response = NextResponse.next();
+
+  // Trang có nội dung phụ thuộc phiên đăng nhập (vd. /dang-nhap chuyển người đã đăng nhập sang /dashboard)
+  // hoặc request mang cookie phiên: không bao giờ để Cloudflare cache. 22/12/2026: Cloudflare đã cache lệnh
+  // 307 /dang-nhap → /dashboard của một admin và trả cho mọi người, khiến khách vào /dang-nhap bị đẩy về trang chủ.
+  const hasSessionCookie = req.cookies
+    .getAll()
+    .some((c) => c.name.includes("next-auth.session-token"));
+  if (NO_CACHE_PATHS.has(pathname) || pathname.startsWith("/auth/") || hasSessionCookie) {
+    response.headers.set("Cache-Control", "private, no-cache, no-store, max-age=0, must-revalidate");
+    return response;
+  }
 
   // 2. Set Cache-Control header on public HTML pages so Cloudflare caches HTML
   if (
